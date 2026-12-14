@@ -8,10 +8,20 @@ import { GoogleGenAI, ThinkingLevel, Type, type Schema } from '@google/genai';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+function parseIntEnv(raw: string | undefined, fallback: number, min: number): number {
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < min) return fallback;
+  return parsed;
+}
+
 const PORT = Number(process.env.PORT) || 3000;
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 const DEMO_DAILY_LIMIT = 3;
 const SUGGEST_DAILY_LIMIT = 6;
+const TEST_DAILY_LIMIT = 5;
+const GLOBAL_DAILY_LIMIT = parseIntEnv(process.env.GLOBAL_DAILY_LIMIT, 100, 0);
+const TRUST_PROXY_HOPS = parseIntEnv(process.env.TRUST_PROXY_HOPS, 1, 0);
 
 const ALLOWED_MODELS = new Set([
   'gemini-3.5-flash-lite',
@@ -23,8 +33,15 @@ interface DailyUsageEntry {
   count: number;
 }
 
+interface QuotaReservation {
+  refund: () => void;
+}
+
 const demoAnalyzeUsage = new Map<string, DailyUsageEntry>();
 const demoSuggestUsage = new Map<string, DailyUsageEntry>();
+const demoTestUsage = new Map<string, DailyUsageEntry>();
+const globalDemoUsage = new Map<string, DailyUsageEntry>();
+const GLOBAL_KEY = '__global__';
 
 function getUtcDateKey(): string {
   return new Date().toISOString().slice(0, 10);
@@ -36,14 +53,7 @@ function getNextUtcMidnightMs(): number {
 }
 
 function getClientIp(req: Request): string {
-  const forwarded = req.headers['x-forwarded-for'];
-  const first =
-    typeof forwarded === 'string'
-      ? forwarded.split(',')[0]?.trim()
-      : Array.isArray(forwarded)
-      ? forwarded[0]?.trim()
-      : '';
-  return first || req.ip || req.socket.remoteAddress || 'unknown';
+  return req.ip || req.socket.remoteAddress || 'unknown';
 }
 
 function getUsageCount(store: Map<string, DailyUsageEntry>, ip: string): number {
@@ -55,24 +65,80 @@ function getUsageCount(store: Map<string, DailyUsageEntry>, ip: string): number 
   return entry.count;
 }
 
-function incrementUsageCount(store: Map<string, DailyUsageEntry>, ip: string): number {
-  const today = getUtcDateKey();
+function incrementUsageCount(
+  store: Map<string, DailyUsageEntry>,
+  ip: string,
+  today = getUtcDateKey()
+): number {
   if (store.size > 2000) {
     for (const [k, v] of store.entries()) {
       if (v.dateKey !== today) store.delete(k);
     }
   }
-  const current = getUsageCount(store, ip);
+  const entry = store.get(ip);
+  const current = entry && entry.dateKey === today ? entry.count : 0;
   const next = current + 1;
   store.set(ip, { dateKey: today, count: next });
   return next;
 }
 
+function decrementUsageCount(
+  store: Map<string, DailyUsageEntry>,
+  ip: string,
+  today: string
+): void {
+  const entry = store.get(ip);
+  if (!entry || entry.dateKey !== today || entry.count <= 0) {
+    return;
+  }
+  store.set(ip, { dateKey: today, count: entry.count - 1 });
+}
+
+function tryReserveDailyQuotas(
+  store: Map<string, DailyUsageEntry>,
+  ip: string,
+  ipLimit: number
+):
+  | { ok: true; reservation: QuotaReservation }
+  | { ok: false; reason: 'global' | 'ip' } {
+  const today = getUtcDateKey();
+  const globalEntry = globalDemoUsage.get(GLOBAL_KEY);
+  const globalCount =
+    globalEntry && globalEntry.dateKey === today ? globalEntry.count : 0;
+  if (globalCount >= GLOBAL_DAILY_LIMIT) {
+    return { ok: false, reason: 'global' };
+  }
+
+  const ipEntry = store.get(ip);
+  const ipCount = ipEntry && ipEntry.dateKey === today ? ipEntry.count : 0;
+  if (ipCount >= ipLimit) {
+    return { ok: false, reason: 'ip' };
+  }
+
+  incrementUsageCount(globalDemoUsage, GLOBAL_KEY, today);
+  incrementUsageCount(store, ip, today);
+
+  let refunded = false;
+  return {
+    ok: true,
+    reservation: {
+      refund: () => {
+        if (refunded) return;
+        refunded = true;
+        decrementUsageCount(store, ip, today);
+      },
+    },
+  };
+}
+
 function getDemoQuotaStatus(ip: string) {
-  const used = getUsageCount(demoAnalyzeUsage, ip);
+  const ipUsed = getUsageCount(demoAnalyzeUsage, ip);
+  const globalUsed = getUsageCount(globalDemoUsage, GLOBAL_KEY);
+  const ipRemaining = Math.max(0, DEMO_DAILY_LIMIT - ipUsed);
+  const globalRemaining = Math.max(0, GLOBAL_DAILY_LIMIT - globalUsed);
   return {
     limit: DEMO_DAILY_LIMIT,
-    remaining: Math.max(0, DEMO_DAILY_LIMIT - used),
+    remaining: Math.min(ipRemaining, globalRemaining),
     resetAt: getNextUtcMidnightMs(),
   };
 }
@@ -284,7 +350,7 @@ function classifyGeminiError(
   }
   return {
     status: 502,
-    message: raw.slice(0, 240) || 'Upstream Gemini request failed.',
+    message: 'Upstream Gemini request failed.',
   };
 }
 
@@ -361,7 +427,12 @@ function normalizeProConItems(val: unknown, fallback: string[]) {
 
 async function startServer() {
   const app = express();
-  app.set('trust proxy', 1);
+  app.set('trust proxy', TRUST_PROXY_HOPS);
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    next();
+  });
   app.use(express.json({ limit: '64kb' }));
 
   app.get('/api/gemini/status', (req: Request, res: Response) => {
@@ -392,6 +463,24 @@ async function startServer() {
         latencyMs: 0,
       });
       return;
+    }
+
+    const ip = getClientIp(req);
+    let reservation: QuotaReservation | null = null;
+    if (!clientInfo.usingUserKey) {
+      const reserved = tryReserveDailyQuotas(demoTestUsage, ip, TEST_DAILY_LIMIT);
+      if (!reserved.ok) {
+        res.status(429).json({
+          ok: false,
+          message:
+            reserved.reason === 'global'
+              ? `Global daily free demo limit reached (${GLOBAL_DAILY_LIMIT}/day). Add your own Gemini API key to test unlimited.`
+              : `Daily demo connection test limit reached (${TEST_DAILY_LIMIT}/day). Add your own Gemini API key to test unlimited.`,
+          latencyMs: 0,
+        });
+        return;
+      }
+      reservation = reserved.reservation;
     }
 
     const controller = new AbortController();
@@ -427,8 +516,13 @@ async function startServer() {
         controller.signal
       );
 
+      if (controller.signal.aborted) {
+        return;
+      }
+
       const latencyMs = Date.now() - start;
       if (!response.text) {
+        reservation?.refund();
         res.status(502).json({
           ok: false,
           message: 'Received an empty response from Gemini.',
@@ -445,6 +539,10 @@ async function startServer() {
         latencyMs,
       });
     } catch (err) {
+      if (controller.signal.aborted) {
+        return;
+      }
+      reservation?.refund();
       const latencyMs = Date.now() - start;
       const { status, message } = classifyGeminiError(
         err,
@@ -478,18 +576,7 @@ async function startServer() {
         ? body.model
         : DEFAULT_MODEL;
 
-    const ip = getClientIp(req);
     const userKey = extractUserApiKey(req);
-
-    if (!userKey && getUsageCount(demoSuggestUsage, ip) >= SUGGEST_DAILY_LIMIT) {
-      res.status(429).json({
-        error: `Daily demo auto-fill limit reached (${SUGGEST_DAILY_LIMIT}/day). Enter options manually, add your own Gemini API key for unlimited use, or switch to Offline Heuristic.`,
-        code: 'DEMO_SUGGEST_QUOTA_EXCEEDED',
-        quota: getDemoQuotaStatus(ip),
-      });
-      return;
-    }
-
     const clientInfo = createGeminiClient(userKey);
     if (!clientInfo) {
       res.status(503).json({
@@ -497,6 +584,24 @@ async function startServer() {
           'Server demo key is not configured. Add your own Gemini API key in Engine Settings or switch to Offline Heuristic.',
       });
       return;
+    }
+
+    const ip = getClientIp(req);
+    let reservation: QuotaReservation | null = null;
+    if (!clientInfo.usingUserKey) {
+      const reserved = tryReserveDailyQuotas(demoSuggestUsage, ip, SUGGEST_DAILY_LIMIT);
+      if (!reserved.ok) {
+        res.status(429).json({
+          error:
+            reserved.reason === 'global'
+              ? `Global daily free demo limit reached (${GLOBAL_DAILY_LIMIT}/day). Add your own Gemini API key for unlimited use, or switch to Offline Heuristic.`
+              : `Daily demo auto-fill limit reached (${SUGGEST_DAILY_LIMIT}/day). Enter options manually, add your own Gemini API key for unlimited use, or switch to Offline Heuristic.`,
+          code: 'DEMO_SUGGEST_QUOTA_EXCEEDED',
+          quota: getDemoQuotaStatus(ip),
+        });
+        return;
+      }
+      reservation = reserved.reservation;
     }
 
     const controller = new AbortController();
@@ -561,11 +666,17 @@ Return only NEW complementary option labels (2-7 words each) that do NOT duplica
 
       const rawText = (response.text ?? '').trim();
       if (!rawText) {
+        reservation?.refund();
         res.status(502).json({ error: 'Gemini returned an empty options list.' });
         return;
       }
 
-      const parsed = JSON.parse(rawText) as { options?: unknown };
+      const parsed = JSON.parse(rawText) as { options?: unknown } | null;
+      if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.options)) {
+        reservation?.refund();
+        res.status(502).json({ error: 'Gemini returned an invalid options payload.' });
+        return;
+      }
       const generated = Array.isArray(parsed.options)
         ? parsed.options
             .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
@@ -595,14 +706,11 @@ Return only NEW complementary option labels (2-7 words each) that do NOT duplica
       }
 
       if (finalOptions.length < 2) {
+        reservation?.refund();
         res.status(502).json({
           error: 'Could not extract enough distinct options from that question.',
         });
         return;
-      }
-
-      if (!clientInfo.usingUserKey) {
-        incrementUsageCount(demoSuggestUsage, ip);
       }
 
       res.json({
@@ -614,6 +722,7 @@ Return only NEW complementary option labels (2-7 words each) that do NOT duplica
       if (controller.signal.aborted) {
         return;
       }
+      reservation?.refund();
       const { status, message } = classifyGeminiError(
         err,
         model,
@@ -657,18 +766,7 @@ Return only NEW complementary option labels (2-7 words each) that do NOT duplica
         2000
       );
 
-    const ip = getClientIp(req);
     const userKey = extractUserApiKey(req);
-
-    if (!userKey && getUsageCount(demoAnalyzeUsage, ip) >= DEMO_DAILY_LIMIT) {
-      res.status(429).json({
-        error: `Daily free demo limit reached (${DEMO_DAILY_LIMIT}/${DEMO_DAILY_LIMIT} analyses used today). Add your own Gemini API key in Engine Settings for unlimited analyses, or switch to Offline Heuristic.`,
-        code: 'DEMO_QUOTA_EXCEEDED',
-        quota: getDemoQuotaStatus(ip),
-      });
-      return;
-    }
-
     const clientInfo = createGeminiClient(userKey);
     if (!clientInfo) {
       res.status(503).json({
@@ -676,6 +774,24 @@ Return only NEW complementary option labels (2-7 words each) that do NOT duplica
           'Server demo key is not configured. Add your own Gemini API key in Engine Settings or switch to Offline Heuristic.',
       });
       return;
+    }
+
+    const ip = getClientIp(req);
+    let reservation: QuotaReservation | null = null;
+    if (!clientInfo.usingUserKey) {
+      const reserved = tryReserveDailyQuotas(demoAnalyzeUsage, ip, DEMO_DAILY_LIMIT);
+      if (!reserved.ok) {
+        res.status(429).json({
+          error:
+            reserved.reason === 'global'
+              ? `Global daily free demo limit reached (${GLOBAL_DAILY_LIMIT}/day). Add your own Gemini API key in Engine Settings for unlimited analyses, or switch to Offline Heuristic.`
+              : `Daily free demo limit reached (${DEMO_DAILY_LIMIT}/${DEMO_DAILY_LIMIT} analyses used today). Add your own Gemini API key in Engine Settings for unlimited analyses, or switch to Offline Heuristic.`,
+          code: 'DEMO_QUOTA_EXCEEDED',
+          quota: getDemoQuotaStatus(ip),
+        });
+        return;
+      }
+      reservation = reserved.reservation;
     }
 
     const controller = new AbortController();
@@ -727,11 +843,23 @@ Return only NEW complementary option labels (2-7 words each) that do NOT duplica
 
       const rawText = (response.text ?? '').trim();
       if (!rawText) {
+        reservation?.refund();
         res.status(502).json({ error: 'Gemini returned an empty response.' });
         return;
       }
 
-      const parsed = JSON.parse(rawText) as Record<string, unknown>;
+      const parsed = JSON.parse(rawText) as Record<string, unknown> | null;
+      if (
+        !parsed ||
+        typeof parsed !== 'object' ||
+        Array.isArray(parsed) ||
+        !Array.isArray(parsed.criteria) ||
+        !Array.isArray(parsed.options)
+      ) {
+        reservation?.refund();
+        res.status(502).json({ error: 'Gemini returned an invalid analysis payload.' });
+        return;
+      }
 
       const fallbackCriteria = [
         { id: 'crit_0', label: 'Long-Term Upside', weight: 8 },
@@ -836,10 +964,6 @@ Return only NEW complementary option labels (2-7 words each) that do NOT duplica
         };
       });
 
-      if (!clientInfo.usingUserKey) {
-        incrementUsageCount(demoAnalyzeUsage, ip);
-      }
-
       res.json({
         usedUserKey: clientInfo.usingUserKey,
         quota: getDemoQuotaStatus(ip),
@@ -914,6 +1038,7 @@ Return only NEW complementary option labels (2-7 words each) that do NOT duplica
       if (controller.signal.aborted) {
         return;
       }
+      reservation?.refund();
       const { status, message } = classifyGeminiError(
         err,
         model,

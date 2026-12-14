@@ -1,0 +1,1289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DILEMMA SLAYER // 8-Bit Decision Engine</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --purple-deep: #3b0764;
+      --purple-main: #4c1d95;
+      --purple-vivid: #5b21b6;
+      --black: #000000;
+      --white: #ffffff;
+    }
+
+    * {
+      box-sizing: border-box;
+      border-radius: 0 !important;
+    }
+
+    body {
+      font-family: 'Space Mono', monospace;
+      background-color: var(--purple-deep);
+      color: var(--black);
+      /* Subtle, low-contrast grid so cards pop cleanly in screenshots */
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+
+    .font-pixel {
+      font-family: 'Press Start 2P', monospace;
+      letter-spacing: 0.03em;
+    }
+
+    /* Neo-Brutalist Hard Shadows & Borders (Top-level containers only) */
+    .brutal-box {
+      border: 4px solid var(--black);
+      box-shadow: 6px 6px 0px 0px var(--black);
+      background-color: var(--white);
+    }
+
+    .brutal-box-purple {
+      border: 4px solid var(--black);
+      box-shadow: 6px 6px 0px 0px var(--black);
+      background-color: var(--purple-main);
+      color: var(--white);
+    }
+
+    .brutal-box-black {
+      border: 4px solid var(--white);
+      box-shadow: 6px 6px 0px 0px var(--purple-vivid);
+      background-color: var(--black);
+      color: var(--white);
+    }
+
+    .brutal-btn {
+      border: 3px solid var(--black);
+      box-shadow: 3px 3px 0px 0px var(--black);
+      transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.1s ease;
+      cursor: pointer;
+    }
+
+    .brutal-btn:hover {
+      transform: translate(-1px, -1px);
+      box-shadow: 4px 4px 0px 0px var(--black);
+    }
+
+    .brutal-btn:active {
+      transform: translate(2px, 2px);
+      box-shadow: 1px 1px 0px 0px var(--black);
+    }
+
+    /* Custom Retro Range Slider */
+    input[type="range"].pixel-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 14px;
+      background: var(--white);
+      border: 2px solid var(--black);
+      outline: none;
+    }
+
+    input[type="range"].pixel-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 22px;
+      background: var(--purple-main);
+      border: 2px solid var(--black);
+      cursor: pointer;
+      box-shadow: 2px 2px 0px var(--black);
+    }
+
+    input[type="range"].pixel-slider::-moz-range-thumb {
+      width: 18px;
+      height: 22px;
+      background: var(--purple-main);
+      border: 2px solid var(--black);
+      cursor: pointer;
+      box-shadow: 2px 2px 0px var(--black);
+    }
+
+    /* Segmented Pixel Progress Bar */
+    .pixel-bar-bg {
+      border: 2px solid var(--black);
+      background: var(--white);
+      height: 18px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .pixel-bar-fill {
+      height: 100%;
+      background: repeating-linear-gradient(
+        90deg,
+        var(--purple-main) 0px,
+        var(--purple-main) 10px,
+        var(--black) 10px,
+        var(--black) 12px
+      );
+      transition: width 0.35s steps(10);
+    }
+
+    .pixel-bar-fill-white {
+      height: 100%;
+      background: repeating-linear-gradient(
+        90deg,
+        var(--white) 0px,
+        var(--white) 10px,
+        var(--purple-deep) 10px,
+        var(--purple-deep) 12px
+      );
+      transition: width 0.35s steps(10);
+    }
+
+    /* Pixel Coin Flip Animation */
+    @keyframes coinSpin {
+      0% { transform: scaleX(1) translateY(0); }
+      25% { transform: scaleX(0.15) translateY(-18px); }
+      50% { transform: scaleX(1) translateY(-28px); }
+      75% { transform: scaleX(0.15) translateY(-14px); }
+      100% { transform: scaleX(1) translateY(0); }
+    }
+
+    .coin-flipping {
+      animation: coinSpin 0.45s infinite linear;
+    }
+
+    @keyframes blink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+    .pixel-blink {
+      animation: blink 1s infinite;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+    }
+    ::-webkit-scrollbar-track {
+      background: var(--black);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: var(--purple-vivid);
+      border: 2px solid var(--white);
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-16">
+
+  <!-- STREAMLINED TOP HUD (Non-sticky so full-page / section screenshots never get overlapped) -->
+  <header class="bg-black text-white border-b-4 border-white px-4 py-3">
+    <div class="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-4">
+      <!-- Brand -->
+      <div class="flex items-center gap-3">
+        <svg class="w-8 h-8 shrink-0" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="7" y="1" width="2" height="12" fill="#FFFFFF"/>
+          <rect x="3" y="13" width="10" height="2" fill="#FFFFFF"/>
+          <rect x="2" y="3" width="12" height="2" fill="#5B21B6"/>
+          <rect x="1" y="5" width="4" height="1" fill="#FFFFFF"/>
+          <rect x="1" y="6" width="4" height="3" fill="#5B21B6"/>
+          <rect x="11" y="5" width="4" height="1" fill="#FFFFFF"/>
+          <rect x="11" y="6" width="4" height="3" fill="#5B21B6"/>
+        </svg>
+        <div>
+          <h1 class="font-pixel text-sm text-white tracking-wider">DILEMMA SLAYER</h1>
+          <p class="text-[11px] text-white/75">8-BIT DECISION ENGINE<span class="pixel-blink">_</span></p>
+        </div>
+      </div>
+
+      <!-- Compact Player HUD -->
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div class="bg-[#4c1d95] border-2 border-white px-3 py-1.5 flex items-center gap-2.5">
+          <span class="font-pixel text-[10px] text-white" id="hud-level">LV.1 NOVICE</span>
+          <span class="text-[11px] font-bold text-white/90" id="hud-xp-text">0 XP</span>
+        </div>
+
+        <button onclick="openModal('badges-modal')" class="brutal-btn bg-white text-black px-3 py-1.5 font-pixel text-[10px]">
+          BADGES (<span id="hud-badge-count">0</span>/6)
+        </button>
+
+        <button onclick="openModal('log-modal')" class="brutal-btn bg-[#5b21b6] text-white px-3 py-1.5 font-pixel text-[10px] border-white">
+          LOG (<span id="hud-log-count">0</span>)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- SUBTLE TOAST NOTIFICATION (Only for Level-Up / Badge / Save) -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden brutal-box-black px-4 py-3 max-w-xs">
+    <div class="font-pixel text-[10px] text-white mb-1" id="toast-title">UPDATED!</div>
+    <div class="text-xs text-white/90" id="toast-msg">Saved.</div>
+  </div>
+
+  <!-- MAIN CONTAINER (Generous spacing for clean individual section screenshots) -->
+  <main class="max-w-5xl mx-auto px-4 mt-8 space-y-10">
+
+    <!-- 1. DILEMMA INPUT PANEL -->
+    <section id="section-input" class="brutal-box p-6">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-5 border-b-2 border-black pb-3">
+        <div class="flex items-center gap-2.5">
+          <span class="bg-black text-white font-pixel text-[10px] px-2 py-1">01</span>
+          <h2 class="font-pixel text-xs sm:text-sm">DEFINE YOUR DILEMMA</h2>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[11px] font-bold mr-1 text-black/70">PRESETS:</span>
+          <button onclick="loadPreset('job')" class="brutal-btn bg-white text-black px-2.5 py-1 text-xs font-bold">Job vs. Startup</button>
+          <button onclick="loadPreset('city')" class="brutal-btn bg-white text-black px-2.5 py-1 text-xs font-bold">Move Cities</button>
+          <button onclick="loadPreset('buy')" class="brutal-btn bg-white text-black px-2.5 py-1 text-xs font-bold">Buy vs. Rent</button>
+        </div>
+      </div>
+
+      <div class="space-y-4">
+        <div>
+          <label class="block font-pixel text-[10px] mb-2">WHAT DECISION ARE YOU STUCK ON?</label>
+          <textarea id="input-dilemma" rows="2" placeholder="e.g. Should I leave my stable corporate job to join an early-stage startup, or stay and push for a promotion?"
+            class="w-full border-2 border-black p-3 text-sm font-bold focus:outline-none focus:bg-[#4c1d95] focus:text-white placeholder:text-black/45 focus:placeholder:text-white/60"></textarea>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+          <div class="md:col-span-5">
+            <label class="block font-pixel text-[10px] mb-1.5">OPTION A</label>
+            <input id="input-opt-a" type="text" placeholder="e.g. Join the Startup"
+              class="w-full border-2 border-black p-2.5 text-sm font-bold focus:outline-none focus:bg-[#4c1d95] focus:text-white" />
+          </div>
+
+          <div class="md:col-span-5">
+            <label class="block font-pixel text-[10px] mb-1.5">OPTION B</label>
+            <input id="input-opt-b" type="text" placeholder="e.g. Stay at Corporate Job"
+              class="w-full border-2 border-black p-2.5 text-sm font-bold focus:outline-none focus:bg-[#4c1d95] focus:text-white" />
+          </div>
+
+          <div class="md:col-span-2">
+            <label class="block font-pixel text-[10px] mb-1.5">LEANING</label>
+            <select id="input-leaning" class="w-full border-2 border-black p-2.5 text-sm font-bold bg-white focus:outline-none">
+              <option value="A">Option A</option>
+              <option value="B">Option B</option>
+              <option value="TIE" selected>50/50 Tied</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-5 pt-4 border-t-2 border-black/15 flex flex-wrap items-center justify-between gap-4">
+        <p class="text-xs text-black/75 font-bold">Mentioning stakes like money, time, or fear unlocks tailored bias checks.</p>
+        <button onclick="runAnalysis()" class="brutal-btn bg-[#4c1d95] text-white px-6 py-3 font-pixel text-xs">
+          BREAK THE TIE &rarr;
+        </button>
+      </div>
+    </section>
+
+    <!-- MAIN ANALYSIS WORKSPACE -->
+    <div id="workspace" class="hidden space-y-10">
+
+      <!-- 2. LIVE VERDICT & WEIGHTED PRIORITIES (Clean 2-column snapshot) -->
+      <section id="section-verdict" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Winner & Confidence Card -->
+        <div class="lg:col-span-7 brutal-box-purple p-6 flex flex-col justify-between space-y-5">
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <span class="bg-black text-white font-pixel text-[10px] px-2.5 py-1">LIVE VERDICT</span>
+              <div class="flex items-center gap-2">
+                <span id="score-margin-badge" class="bg-white text-black border-2 border-black font-pixel text-[10px] px-2 py-0.5">MARGIN: 0%</span>
+                <span class="bg-black text-white border-2 border-white font-pixel text-[10px] px-2 py-0.5">CONFIDENCE: <span id="confidence-pct">72%</span></span>
+              </div>
+            </div>
+            <h2 id="winner-headline" class="font-pixel text-base sm:text-lg text-white leading-relaxed mb-2">OPTION A LEADS</h2>
+            <p id="winner-rationale" class="text-sm text-white/90"></p>
+          </div>
+
+          <!-- Score Bars -->
+          <div class="space-y-3 bg-black p-4 border-2 border-white">
+            <div>
+              <div class="flex justify-between font-pixel text-[10px] mb-1.5">
+                <span id="label-score-a">OPTION A</span>
+                <span id="val-score-a">0 PTS</span>
+              </div>
+              <div class="w-full h-4 border-2 border-white bg-black">
+                <div id="bar-score-a" class="pixel-bar-fill-white" style="width: 50%"></div>
+              </div>
+            </div>
+            <div>
+              <div class="flex justify-between font-pixel text-[10px] mb-1.5">
+                <span id="label-score-b">OPTION B</span>
+                <span id="val-score-b">0 PTS</span>
+              </div>
+              <div class="w-full h-4 border-2 border-white bg-black">
+                <div id="bar-score-b" class="pixel-bar-fill-white" style="width: 50%"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Clean Next Smallest Step Callout -->
+          <div class="bg-white text-black border-2 border-black p-3.5 text-xs font-bold leading-relaxed">
+            <span class="font-pixel text-[10px] bg-[#4c1d95] text-white px-2 py-0.5 mr-2">NEXT STEP</span>
+            <span id="next-smallest-step"></span>
+          </div>
+        </div>
+
+        <!-- Right Column: Reversibility + Collapsible Weighted Priorities -->
+        <div class="lg:col-span-5 space-y-6">
+          <!-- Reversibility Meter -->
+          <div class="brutal-box p-5">
+            <div class="flex items-center justify-between mb-2">
+              <span class="font-pixel text-[10px] bg-black text-white px-2 py-1">REVERSIBILITY</span>
+              <span id="door-type-label" class="font-pixel text-[10px] text-[#4c1d95]">2-WAY DOOR</span>
+            </div>
+            <p id="door-desc" class="text-xs font-bold leading-relaxed mb-3"></p>
+            <div class="pixel-bar-bg">
+              <div id="door-bar" class="pixel-bar-fill" style="width: 65%"></div>
+            </div>
+          </div>
+
+          <!-- Weighted Priorities Sliders (Top 3 shown by default, expandable to all 5) -->
+          <div class="brutal-box p-5">
+            <div class="flex items-center justify-between mb-3 border-b-2 border-black pb-2">
+              <span class="font-pixel text-[10px]">PRIORITY WEIGHTS</span>
+              <button id="toggle-sliders-btn" onclick="toggleAllSliders()" class="text-[11px] font-bold underline text-[#4c1d95]">
+                Show all 5
+              </button>
+            </div>
+            <div id="sliders-container" class="space-y-3"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. CONSOLIDATED 4-TAB DEEP-DIVE WORKSPACE -->
+      <section id="section-tabs">
+        <!-- 4 Clean Tabs -->
+        <div class="flex flex-wrap gap-2">
+          <button onclick="switchTab('pros-table')" data-tab="pros-table" class="tab-btn brutal-btn bg-[#4c1d95] text-white px-4 py-2.5 font-pixel text-[10px]">
+            1. PROS &amp; MATRIX
+          </button>
+          <button onclick="switchTab('future-swot')" data-tab="future-swot" class="tab-btn brutal-btn bg-white text-black px-4 py-2.5 font-pixel text-[10px]">
+            2. FUTURE &amp; SWOT
+          </button>
+          <button onclick="switchTab('blindspots')" data-tab="blindspots" class="tab-btn brutal-btn bg-white text-black px-4 py-2.5 font-pixel text-[10px]">
+            3. BLIND-SPOT LAB
+          </button>
+          <button onclick="switchTab('tiebreaker')" data-tab="tiebreaker" class="tab-btn brutal-btn bg-white text-black px-4 py-2.5 font-pixel text-[10px]">
+            4. COIN FLIP &amp; OPTION C
+          </button>
+        </div>
+
+        <!-- Tab Panels Container -->
+        <div class="brutal-box p-6 mt-2">
+
+          <!-- TAB 1: PROS & CONS + WEIGHTED MATRIX -->
+          <div id="tab-pros-table" class="tab-panel space-y-8">
+            <div>
+              <div class="border-b-2 border-black pb-2 mb-4">
+                <h3 class="font-pixel text-xs sm:text-sm">PROS &amp; CONS BALANCE</h3>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-6" id="proscons-grid"></div>
+            </div>
+
+            <div>
+              <div class="border-b-2 border-black pb-2 mb-4 flex flex-wrap items-center justify-between gap-2">
+                <h3 class="font-pixel text-xs sm:text-sm">WEIGHTED CRITERIA MATRIX</h3>
+                <span class="text-xs font-bold text-black/70">Updates live from Priority Weights</span>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full border-2 border-black text-left border-collapse">
+                  <thead>
+                    <tr class="bg-black text-white font-pixel text-[10px]">
+                      <th class="p-3 border border-black">CRITERION</th>
+                      <th class="p-3 border border-black">WEIGHT</th>
+                      <th class="p-3 border border-black" id="tbl-head-a">OPTION A</th>
+                      <th class="p-3 border border-black" id="tbl-head-b">OPTION B</th>
+                      <th class="p-3 border border-black">EDGE</th>
+                    </tr>
+                  </thead>
+                  <tbody id="comparison-tbody" class="text-xs font-bold"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 2: 10/10/10 TIME MACHINE + SWOT MATRIX -->
+          <div id="tab-future-swot" class="tab-panel hidden space-y-8">
+            <div>
+              <div class="border-b-2 border-black pb-2 mb-4">
+                <h3 class="font-pixel text-xs sm:text-sm">10 / 10 / 10 TIME HORIZON</h3>
+              </div>
+              <div id="timemachine-grid" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+            </div>
+
+            <div>
+              <div class="flex flex-wrap items-center justify-between gap-3 border-b-2 border-black pb-2 mb-4">
+                <h3 class="font-pixel text-xs sm:text-sm">SWOT MATRIX</h3>
+                <div class="flex gap-2">
+                  <button onclick="setSwotOption('A')" id="swot-btn-a" class="brutal-btn bg-[#4c1d95] text-white px-3 py-1 font-pixel text-[10px]">OPTION A</button>
+                  <button onclick="setSwotOption('B')" id="swot-btn-b" class="brutal-btn bg-white text-black px-3 py-1 font-pixel text-[10px]">OPTION B</button>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="swot-grid"></div>
+            </div>
+          </div>
+
+          <!-- TAB 3: AI BLIND-SPOT LAB (Clean sub-view selector so it never forms a wall of text) -->
+          <div id="tab-blindspots" class="tab-panel hidden space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b-2 border-black pb-3">
+              <h3 class="font-pixel text-xs sm:text-sm">AI BLIND-SPOT LAB</h3>
+              <div class="flex flex-wrap gap-1.5">
+                <button onclick="setBlindspotView('biases')" id="bs-btn-biases" class="brutal-btn bg-black text-white px-3 py-1.5 font-pixel text-[10px]">BIAS CHECK</button>
+                <button onclick="setBlindspotView('lenses')" id="bs-btn-lenses" class="brutal-btn bg-white text-black px-3 py-1.5 font-pixel text-[10px]">3 LENSES</button>
+                <button onclick="setBlindspotView('devil')" id="bs-btn-devil" class="brutal-btn bg-white text-black px-3 py-1.5 font-pixel text-[10px]">DEVIL'S ADVOCATE</button>
+                <button onclick="setBlindspotView('premortem')" id="bs-btn-premortem" class="brutal-btn bg-white text-black px-3 py-1.5 font-pixel text-[10px]">PRE-MORTEM</button>
+              </div>
+            </div>
+
+            <!-- Sub-view 1: Cognitive Biases -->
+            <div id="bs-view-biases" class="bs-subview">
+              <div id="bias-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+            </div>
+
+            <!-- Sub-view 2: Perspective Lenses -->
+            <div id="bs-view-lenses" class="bs-subview hidden space-y-4">
+              <div class="flex flex-wrap gap-2">
+                <button onclick="setLens('pragmatist')" id="lens-pragmatist" class="brutal-btn bg-[#4c1d95] text-white px-3 py-1.5 font-pixel text-[10px]">THE PRAGMATIST</button>
+                <button onclick="setLens('risktaker')" id="lens-risktaker" class="brutal-btn bg-white text-black px-3 py-1.5 font-pixel text-[10px]">THE RISK-TAKER</button>
+                <button onclick="setLens('minimalist')" id="lens-minimalist" class="brutal-btn bg-white text-black px-3 py-1.5 font-pixel text-[10px]">THE MINIMALIST</button>
+              </div>
+              <div id="lens-output" class="border-2 border-black p-5 bg-white text-sm font-bold leading-relaxed"></div>
+            </div>
+
+            <!-- Sub-view 3: Devil's Advocate -->
+            <div id="bs-view-devil" class="bs-subview hidden space-y-4">
+              <div class="flex gap-2">
+                <button onclick="setDevilTarget('A')" id="devil-btn-a" class="brutal-btn bg-[#4c1d95] text-white px-3 py-1.5 text-[10px] font-pixel">CHALLENGE OPTION A</button>
+                <button onclick="setDevilTarget('B')" id="devil-btn-b" class="brutal-btn bg-white text-black px-3 py-1.5 text-[10px] font-pixel">CHALLENGE OPTION B</button>
+              </div>
+              <div id="devil-output" class="border-2 border-black p-5 bg-white text-sm font-bold leading-relaxed"></div>
+            </div>
+
+            <!-- Sub-view 4: Pre-Mortem -->
+            <div id="bs-view-premortem" class="bs-subview hidden border-2 border-black p-5 bg-black text-white space-y-3">
+              <p class="text-xs text-white/85 font-bold" id="premortem-intro"></p>
+              <ul id="premortem-list" class="space-y-2 text-xs"></ul>
+            </div>
+          </div>
+
+          <!-- TAB 4: COIN FLIP REGRET TEST & HIDDEN OPTION C -->
+          <div id="tab-tiebreaker" class="tab-panel hidden">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+
+              <!-- Coin-Flip Regret Test -->
+              <div class="border-2 border-black p-5 bg-white flex flex-col items-center text-center justify-between">
+                <div>
+                  <span class="bg-black text-white font-pixel text-[10px] px-2 py-1 inline-block mb-2">GUT-CHECK</span>
+                  <h3 class="font-pixel text-xs sm:text-sm mb-2">COIN-FLIP REGRET TEST</h3>
+                  <p class="text-xs font-bold text-black/75 mb-5">Flip the coin and notice your instant emotional reaction.</p>
+                </div>
+
+                <div id="pixel-coin" class="w-20 h-20 border-4 border-black bg-[#4c1d95] text-white flex items-center justify-center font-pixel text-lg mb-5 shadow-[3px_3px_0px_#000]">
+                  ?
+                </div>
+
+                <button id="flip-btn" onclick="flipCoin()" class="brutal-btn bg-[#4c1d95] text-white px-5 py-2.5 font-pixel text-[10px] mb-3">
+                  FLIP PIXEL COIN
+                </button>
+
+                <div id="regret-prompt" class="hidden w-full border-2 border-black bg-black text-white p-4 space-y-3 mt-2">
+                  <div class="font-pixel text-[10px]" id="coin-result-text">LANDED ON: OPTION A</div>
+                  <p class="text-xs font-bold">Are you relieved, or secretly disappointed?</p>
+                  <div class="flex flex-wrap justify-center gap-2">
+                    <button onclick="resolveRegret('relieved')" class="brutal-btn bg-white text-black px-3 py-1.5 font-pixel text-[10px]">RELIEVED</button>
+                    <button onclick="resolveRegret('disappointed')" class="brutal-btn bg-[#4c1d95] text-white border-white px-3 py-1.5 font-pixel text-[10px]">DISAPPOINTED</button>
+                  </div>
+                </div>
+                <div id="regret-verdict" class="hidden mt-3 text-xs font-bold border-2 border-black p-2.5 bg-[#4c1d95] text-white w-full"></div>
+              </div>
+
+              <!-- Hidden Option C Generator -->
+              <div class="border-2 border-black p-5 bg-[#4c1d95] text-white flex flex-col justify-between">
+                <div>
+                  <span class="bg-black text-white font-pixel text-[10px] px-2 py-1 inline-block mb-2">THIRD PATH</span>
+                  <h3 class="font-pixel text-xs sm:text-sm mb-2">HIDDEN "OPTION C"</h3>
+                  <p class="text-xs font-bold mb-4 text-white/85">Break the false binary with a low-risk hybrid test:</p>
+
+                  <div class="bg-white text-black border-2 border-black p-4 mb-4">
+                    <div class="font-pixel text-xs text-[#4c1d95] mb-2" id="opt-c-title">HYBRID PATH</div>
+                    <p class="text-xs font-bold leading-relaxed" id="opt-c-desc"></p>
+                  </div>
+                </div>
+
+                <button onclick="adoptOptionC()" class="brutal-btn bg-black text-white border-white px-4 py-3 font-pixel text-[10px] w-full">
+                  REPLACE OPTION B WITH OPTION C
+                </button>
+              </div>
+
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- 4. LOCK IN DECISION FOOTER -->
+      <section id="section-commit" class="brutal-box-black p-5 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h3 class="font-pixel text-xs text-white mb-1">READY TO LOCK IN YOUR DECISION?</h3>
+          <p class="text-xs text-white/75">Save to your Hindsight Log to track outcomes later.</p>
+        </div>
+        <div class="flex flex-wrap gap-3">
+          <button onclick="lockInDecision('A')" class="brutal-btn bg-white text-black px-4 py-2.5 font-pixel text-[10px]">CHOOSE A</button>
+          <button onclick="lockInDecision('B')" class="brutal-btn bg-[#4c1d95] text-white border-white px-4 py-2.5 font-pixel text-[10px]">CHOOSE B</button>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- BADGES MODAL -->
+  <div id="badges-modal" class="fixed inset-0 z-50 hidden bg-black/80 flex items-center justify-center p-4">
+    <div class="brutal-box max-w-2xl w-full p-6 max-h-[85vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b-2 border-black pb-3 mb-4">
+        <h3 class="font-pixel text-xs sm:text-sm">UNLOCKABLE PIXEL BADGES</h3>
+        <button onclick="closeModal('badges-modal')" class="brutal-btn bg-black text-white px-3 py-1 font-pixel text-xs">X</button>
+      </div>
+      <div id="badges-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+    </div>
+  </div>
+
+  <!-- DECISION LOG & HINDSIGHT MODAL -->
+  <div id="log-modal" class="fixed inset-0 z-50 hidden bg-black/80 flex items-center justify-center p-4">
+    <div class="brutal-box max-w-2xl w-full p-6 max-h-[85vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b-2 border-black pb-3 mb-4">
+        <h3 class="font-pixel text-xs sm:text-sm">DECISION LOG &amp; HINDSIGHT</h3>
+        <button onclick="closeModal('log-modal')" class="brutal-btn bg-black text-white px-3 py-1 font-pixel text-xs">X</button>
+      </div>
+      <div id="log-list" class="space-y-3"></div>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // STATE & GAMIFICATION ENGINE
+    // ==========================================
+    const LEVELS = [
+      { level: 1, title: "NOVICE", minXp: 0 },
+      { level: 2, title: "COIN FLIPPER", minXp: 100 },
+      { level: 3, title: "BIAS BUSTER", minXp: 250 },
+      { level: 4, title: "STRATEGIST", minXp: 450 },
+      { level: 5, title: "GRAND TIEBREAKER", minXp: 700 }
+    ];
+
+    const BADGE_DEFS = [
+      { id: "first_analysis", name: "FIRST SPARK", desc: "Run your first AI decision analysis." },
+      { id: "gut_truster", name: "GUT TRUSTER", desc: "Complete a Coin-Flip Regret Test." },
+      { id: "option_c", name: "OUTSIDE THE BOX", desc: "Adopt a Hidden Option C compromise." },
+      { id: "devil_challenger", name: "DEVIL'S CHALLENGER", desc: "Inspect the AI Blind-Spot Lab." },
+      { id: "decider", name: "TIE BREAKER", desc: "Lock in a final decision to your Log." },
+      { id: "hindsight", name: "HINDSIGHT 20/20", desc: "Complete a Hindsight Check on a past decision." }
+    ];
+
+    const CRITERIA = [
+      { id: "growth", label: "Growth & Learning", weight: 8 },
+      { id: "money", label: "Money / ROI", weight: 7 },
+      { id: "peace", label: "Peace of Mind", weight: 7 },
+      { id: "time", label: "Free Time & Energy", weight: 6 },
+      { id: "impact", label: "Prestige / Impact", weight: 5 }
+    ];
+
+    let player = JSON.parse(localStorage.getItem("tiebreaker_player")) || {
+      xp: 0,
+      badges: [],
+      logs: []
+    };
+
+    let currentAnalysis = null;
+    let activeSwotOpt = "A";
+    let activeBlindspotView = "biases";
+    let activeLens = "pragmatist";
+    let devilTarget = "A";
+    let lastCoinResult = "A";
+    let showAllSliders = false;
+
+    // ==========================================
+    // PRESETS
+    // ==========================================
+    const PRESETS = {
+      job: {
+        dilemma: "Should I leave my stable corporate job to join an early-stage startup, or stay for a guaranteed promotion?",
+        optA: "Join Early-Stage Startup",
+        optB: "Stay at Corporate Job",
+        leaning: "TIE"
+      },
+      city: {
+        dilemma: "I've lived in my hometown for years, but I have a chance to move to a big expensive city for new opportunities. Should I move or stay?",
+        optA: "Move to the Big City",
+        optB: "Stay in Hometown",
+        leaning: "A"
+      },
+      buy: {
+        dilemma: "Should I drain most of my savings to buy a home right now, or keep renting and investing the difference?",
+        optA: "Buy a Home Now",
+        optB: "Keep Renting & Investing",
+        leaning: "B"
+      }
+    };
+
+    function loadPreset(key) {
+      const p = PRESETS[key];
+      document.getElementById("input-dilemma").value = p.dilemma;
+      document.getElementById("input-opt-a").value = p.optA;
+      document.getElementById("input-opt-b").value = p.optB;
+      document.getElementById("input-leaning").value = p.leaning;
+      runAnalysis();
+    }
+
+    // ==========================================
+    // SMART LOCAL AI DECISION ENGINE
+    // ==========================================
+    function generateAnalysis(dilemma, optA, optB, leaning) {
+      const text = (dilemma + " " + optA + " " + optB).toLowerCase();
+      const isCareer = /job|startup|career|work|promot|quit|business|company/.test(text);
+      const isMoney = /buy|rent|money|invest|save|cost|house|car|salary|debt/.test(text);
+      const isMove = /move|city|relocate|country|travel|home|stay/.test(text);
+
+      let scoresA = { money: 7, time: 5, growth: 9, peace: 5, impact: 8 };
+      let scoresB = { money: 8, time: 7, growth: 5, peace: 8, impact: 5 };
+
+      if (isMoney && !isCareer) {
+        scoresA = { money: 6, time: 6, growth: 7, peace: 6, impact: 7 };
+        scoresB = { money: 8, time: 8, growth: 6, peace: 7, impact: 5 };
+      } else if (isMove) {
+        scoresA = { money: 6, time: 6, growth: 9, peace: 5, impact: 8 };
+        scoresB = { money: 7, time: 7, growth: 5, peace: 8, impact: 5 };
+      }
+
+      const prosA = isCareer
+        ? ["Accelerates skill acquisition & ownership", "Higher asymmetric upside if it succeeds", "Breaks routine and prevents stagnation"]
+        : isMove
+        ? ["Fresh environment sparks creativity & network", "Access to larger market & opportunities", "High personal growth outside comfort zone"]
+        : ["Stronger long-term upside & momentum", "Aligns with proactive change", "Builds conviction through decisive action"];
+
+      const consA = isCareer
+        ? ["Higher short-term income/stability volatility", "Demands heavier hours & context switching", "Uncertain runway or structure"]
+        : isMove
+        ? ["Higher cost of living & moving friction", "Distance from existing support network", "Adjustment fatigue in first 3–6 months"]
+        : ["Higher upfront risk or effort required", "Steeper learning curve early on", "Less predictable short-term comfort"];
+
+      const prosB = isCareer
+        ? ["Predictable compensation & lower stress", "Established credibility & clear ladder", "Preserves free time outside work"]
+        : isMove
+        ? ["Deep local roots & lower overhead", "Zero disruption to daily routines", "Predictable financial runway"]
+        : ["Preserves optionality and safety buffer", "Lower immediate stress & disruption", "Easier to maintain current momentum"];
+
+      const consB = isCareer
+        ? ["Risk of plateauing or 'golden handcuffs'", "Slower pace of innovation & autonomy", "Potential 'what if' regret later"]
+        : isMove
+        ? ["Potential ceiling on new opportunities", "Risk of comfort turning into complacency", "FOMO watching peers take bigger leaps"]
+        : ["Slower growth ceiling over 2–3 years", "Risk of status quo bias holding you back", "May only delay an inevitable choice"];
+
+      const swotA = {
+        S: [`High agency & upside with "${optA}"`, "Strong alignment with long-term ambition"],
+        W: ["Requires higher upfront energy/risk", "Less predictable day-to-day buffer"],
+        O: ["Unlocks doors outside current lane", "Compounds experience rapidly"],
+        T: ["Burnout if boundaries slip", "External market/timing shifts"]
+      };
+      const swotB = {
+        S: [`Proven stability & clarity in "${optB}"`, "Lower cognitive load and stress"],
+        W: ["Incremental rather than exponential growth", "Can feel restrictive over time"],
+        O: ["Use saved energy/money for side bets", "Build leverage from a position of safety"],
+        T: ["Slowly drifting into complacency", "Missing a time-sensitive window"]
+      };
+
+      const isPermanent = /buy|marry|child|quit|sell|tattoo|surgery/.test(text);
+      const reversibility = isPermanent
+        ? { type: "1-WAY DOOR (HIGH STAKES)", pct: 25, desc: "Harder to reverse without cost. Stress-test assumptions and negotiate safeguards first." }
+        : { type: "2-WAY DOOR (REVERSIBLE)", pct: 80, desc: "You can course-correct in 6–12 months. Optimize for learning speed over perfection." };
+
+      const biases = [];
+      if (/years|already|spent|invested|time/.test(text)) {
+        biases.push({ name: "SUNK COST FALLACY", tip: "Past time or money spent shouldn't dictate your future. Ask: 'If starting fresh today, would I choose this?'" });
+      }
+      if (/miss|chance|opportunity|regret|everyone/.test(text)) {
+        biases.push({ name: "FOMO / SCARCITY BIAS", tip: "Urgency can exaggerate upside. Verify whether this opportunity is truly rare or just well-marketed." });
+      }
+      if (leaning === "TIE" || /stuck|cant|can't|unsure/.test(text)) {
+        biases.push({ name: "ANALYSIS PARALYSIS", tip: "When two options are close, the cost of delaying often exceeds choosing the 'slightly suboptimal' path." });
+      }
+      if (biases.length < 2) {
+        biases.push({ name: "STATUS QUO BIAS", tip: "We naturally overvalue what we already have. Make sure familiarity isn't masquerading as safety." });
+      }
+
+      const optionC = isCareer
+        ? { title: "THE HYBRID TRIAL / SABBATICAL", desc: `Before going all-in, negotiate a 30-day advisory project with "${optA}" or a 4-day arrangement at "${optB}" to test the waters with zero burn.` }
+        : isMove
+        ? { title: "THE 90-DAY SUBLET TEST", desc: `Don't sign a 12-month lease or burn bridges. Sublet in the new city for 60–90 days while keeping a remote/flexible lifeline.` }
+        : { title: "THE PHASED COMMITMENT", desc: `Split the decision into a 6-week micro-experiment: cap your downside at 15% of your resources and set a hard review date.` };
+
+      const timeMachine = [
+        {
+          horizon: "10 DAYS",
+          aScore: 45, bScore: 75,
+          aNote: `${optA}: High adrenaline, mild second-guessing & adjustment friction.`,
+          bNote: `${optB}: Immediate relief, familiar comfort, low friction.`
+        },
+        {
+          horizon: "10 MONTHS",
+          aScore: 78, bScore: 60,
+          aNote: `${optA}: Steep learning curve pays off; new normal established.`,
+          bNote: `${optB}: Steady progress, though occasional curiosity about the road not taken.`
+        },
+        {
+          horizon: "10 YEARS",
+          aScore: 88, bScore: 65,
+          aNote: `${optA}: Either a defining chapter or a high-value story with zero regret.`,
+          bNote: `${optB}: Compounded stability, assuming you actively avoided stagnation.`
+        }
+      ];
+
+      const lenses = {
+        pragmatist: `THE PRAGMATIST: Strip away ego and check your 6-month cash/energy runway. If "${optA}" leaves you fragile, fortify "${optB}" first. If your safety net is solid, "${optA}" carries higher expected value.`,
+        risktaker: `THE RISK-TAKER: Nobody looks back in 10 years wishing they played it safer on a reversible bet. Bet on "${optA}"—you can rebuild stability later, but timing windows close.`,
+        minimalist: `THE MINIMALIST: Which option creates fewer obligations, less mental clutter, and more ownership of your calendar? Protect your peace of mind over external prestige.`
+      };
+
+      const devils = {
+        A: `Against "${optA}": You may be romanticizing the upside while underestimating the daily grind. Once the novelty fades in 90 days, will you still want the problems that come with "${optA}"?`,
+        B: `Against "${optB}": Choosing "${optB}" feels safe today, but comfort can quietly become a cage. Are you choosing it because it's best—or just to avoid short-term discomfort?`
+      };
+
+      const premortem = [
+        "Underestimated hidden time/energy cost in the first 90 days.",
+        "Failed to set a clear 6-month checkpoint to course-correct.",
+        "Let external expectations override your actual daily priorities."
+      ];
+
+      return {
+        dilemma, optA, optB, leaning,
+        scoresA, scoresB,
+        prosA, consA, prosB, consB,
+        swotA, swotB,
+        reversibility,
+        biases,
+        optionC,
+        timeMachine,
+        lenses,
+        devils,
+        premortem
+      };
+    }
+
+    // ==========================================
+    // RUN & RENDER
+    // ==========================================
+    function runAnalysis() {
+      const dilemma = document.getElementById("input-dilemma").value.trim() || "Should I take the bold new path or stick with the proven option?";
+      const optA = document.getElementById("input-opt-a").value.trim() || "Option A (Bold Path)";
+      const optB = document.getElementById("input-opt-b").value.trim() || "Option B (Steady Path)";
+      const leaning = document.getElementById("input-leaning").value;
+
+      currentAnalysis = generateAnalysis(dilemma, optA, optB, leaning);
+      devilTarget = leaning === "B" ? "B" : "A";
+
+      document.getElementById("workspace").classList.remove("hidden");
+      renderSliders();
+      renderAll();
+
+      awardXP(25, null);
+      unlockBadge("first_analysis");
+    }
+
+    function renderAll() {
+      if (!currentAnalysis) return;
+      recalculateScores();
+      renderReversibility();
+      renderProsCons();
+      renderComparisonTable();
+      renderSwot();
+      renderTimeMachine();
+      renderBlindSpots();
+      renderTiebreakerTab();
+    }
+
+    function toggleAllSliders() {
+      showAllSliders = !showAllSliders;
+      document.getElementById("toggle-sliders-btn").textContent = showAllSliders ? "Show top 3" : "Show all 5";
+      renderSliders();
+    }
+
+    function renderSliders() {
+      const container = document.getElementById("sliders-container");
+      const visibleCriteria = showAllSliders ? CRITERIA : CRITERIA.slice(0, 3);
+      container.innerHTML = visibleCriteria.map(c => `
+        <div>
+          <div class="flex justify-between text-xs font-bold mb-1">
+            <span>${c.label}</span>
+            <span id="slider-val-${c.id}" class="font-pixel text-[10px]">${c.weight}/10</span>
+          </div>
+          <input type="range" min="1" max="10" value="${c.weight}" class="pixel-slider"
+            oninput="updateWeight('${c.id}', this.value)" />
+        </div>
+      `).join("");
+    }
+
+    function updateWeight(id, val) {
+      const crit = CRITERIA.find(c => c.id === id);
+      if (crit) crit.weight = parseInt(val, 10);
+      document.getElementById(`slider-val-${id}`).textContent = `${val}/10`;
+      recalculateScores();
+      renderComparisonTable();
+    }
+
+    function recalculateScores() {
+      const a = currentAnalysis;
+      let totalA = 0, totalB = 0;
+
+      CRITERIA.forEach(c => {
+        totalA += (a.scoresA[c.id] || 5) * c.weight;
+        totalB += (a.scoresB[c.id] || 5) * c.weight;
+      });
+
+      const netA = (a.prosA.length - a.consA.length) * 3;
+      const netB = (a.prosB.length - a.consB.length) * 3;
+      totalA = Math.max(1, totalA + netA);
+      totalB = Math.max(1, totalB + netB);
+
+      const sum = totalA + totalB;
+      const pctA = Math.round((totalA / sum) * 100);
+      const pctB = 100 - pctA;
+      const margin = Math.abs(pctA - pctB);
+
+      document.getElementById("label-score-a").textContent = a.optA.toUpperCase();
+      document.getElementById("label-score-b").textContent = a.optB.toUpperCase();
+      document.getElementById("val-score-a").textContent = `${totalA} PTS (${pctA}%)`;
+      document.getElementById("val-score-b").textContent = `${totalB} PTS (${pctB}%)`;
+      document.getElementById("bar-score-a").style.width = `${pctA}%`;
+      document.getElementById("bar-score-b").style.width = `${pctB}%`;
+      document.getElementById("score-margin-badge").textContent = `MARGIN: ${margin}%`;
+
+      const confidence = Math.min(96, 55 + margin * 2);
+      document.getElementById("confidence-pct").textContent = `${confidence}%`;
+
+      if (margin <= 4) {
+        document.getElementById("winner-headline").textContent = "DEADLOCK! IT'S A TIE";
+        document.getElementById("winner-rationale").textContent = "Both options are neck-and-neck under your current weights. Try the Coin-Flip Regret Test or Option C.";
+        document.getElementById("next-smallest-step").textContent = "Run the Coin-Flip Regret Test in Tab 4 to surface your gut preference.";
+      } else if (totalA > totalB) {
+        document.getElementById("winner-headline").textContent = `WINNER: ${a.optA.toUpperCase()}`;
+        document.getElementById("winner-rationale").textContent = `Leads by ${margin}% based on your priority weights (${CRITERIA.slice().sort((x,y)=>y.weight-x.weight)[0].label} is your top driver).`;
+        document.getElementById("next-smallest-step").textContent = `Spend 15 minutes today drafting the first concrete action for "${a.optA}".`;
+      } else {
+        document.getElementById("winner-headline").textContent = `WINNER: ${a.optB.toUpperCase()}`;
+        document.getElementById("winner-rationale").textContent = `Leads by ${margin}% based on your priority weights (${CRITERIA.slice().sort((x,y)=>y.weight-x.weight)[0].label} is your top driver).`;
+        document.getElementById("next-smallest-step").textContent = `Set one concrete milestone today to make "${a.optB}" intentional, not passive.`;
+      }
+    }
+
+    function renderReversibility() {
+      const r = currentAnalysis.reversibility;
+      document.getElementById("door-type-label").textContent = r.type;
+      document.getElementById("door-desc").textContent = r.desc;
+      document.getElementById("door-bar").style.width = `${r.pct}%`;
+    }
+
+    function renderProsCons() {
+      const a = currentAnalysis;
+      const grid = document.getElementById("proscons-grid");
+
+      const buildCard = (key, title, pros, cons) => `
+        <div class="border-2 border-black p-4 bg-white space-y-4">
+          <div class="bg-black text-white px-3 py-2 font-pixel text-[11px]">${title.toUpperCase()}</div>
+          <div>
+            <div class="font-pixel text-[10px] text-[#4c1d95] mb-2">+ PROS (${pros.length})</div>
+            <ul class="space-y-1.5 text-xs font-bold">
+              ${pros.map((item, idx) => `
+                <li class="flex items-start justify-between gap-2 border border-black/30 p-2 bg-white">
+                  <span>+ ${item}</span>
+                  <button onclick="removeProCon('${key}','pros',${idx})" class="text-[10px] font-pixel px-1.5 text-black/60 hover:text-black">x</button>
+                </li>
+              `).join("")}
+            </ul>
+            <div class="flex gap-2 mt-2">
+              <input id="add-pro-${key}" type="text" placeholder="Add pro..." class="w-full border border-black px-2.5 py-1 text-xs font-bold" />
+              <button onclick="addProCon('${key}','pros')" class="brutal-btn bg-[#4c1d95] text-white px-3 py-1 font-pixel text-[10px]">+</button>
+            </div>
+          </div>
+
+          <div>
+            <div class="font-pixel text-[10px] text-black mb-2">- CONS (${cons.length})</div>
+            <ul class="space-y-1.5 text-xs font-bold">
+              ${cons.map((item, idx) => `
+                <li class="flex items-start justify-between gap-2 border border-black p-2 bg-[#4c1d95]/10 text-black">
+                  <span>- ${item}</span>
+                  <button onclick="removeProCon('${key}','cons',${idx})" class="text-[10px] font-pixel px-1.5 text-black/60 hover:text-black">x</button>
+                </li>
+              `).join("")}
+            </ul>
+            <div class="flex gap-2 mt-2">
+              <input id="add-con-${key}" type="text" placeholder="Add con..." class="w-full border border-black px-2.5 py-1 text-xs font-bold" />
+              <button onclick="addProCon('${key}','cons')" class="brutal-btn bg-black text-white px-3 py-1 font-pixel text-[10px]">+</button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      grid.innerHTML = buildCard("A", a.optA, a.prosA, a.consA) + buildCard("B", a.optB, a.prosB, a.consB);
+    }
+
+    function addProCon(opt, type) {
+      const input = document.getElementById(`add-${type === 'pros' ? 'pro' : 'con'}-${opt}`);
+      const val = input.value.trim();
+      if (!val) return;
+      currentAnalysis[`${type}${opt}`].push(val);
+      input.value = "";
+      renderProsCons();
+      recalculateScores();
+    }
+
+    function removeProCon(opt, type, idx) {
+      currentAnalysis[`${type}${opt}`].splice(idx, 1);
+      renderProsCons();
+      recalculateScores();
+    }
+
+    function renderComparisonTable() {
+      const a = currentAnalysis;
+      document.getElementById("tbl-head-a").textContent = a.optA.toUpperCase();
+      document.getElementById("tbl-head-b").textContent = a.optB.toUpperCase();
+
+      const tbody = document.getElementById("comparison-tbody");
+      tbody.innerHTML = CRITERIA.map(c => {
+        const wA = a.scoresA[c.id] * c.weight;
+        const wB = a.scoresB[c.id] * c.weight;
+        const edge = wA === wB ? "TIE" : wA > wB ? a.optA : a.optB;
+        return `
+          <tr class="border-b border-black">
+            <td class="p-3 border border-black">${c.label}</td>
+            <td class="p-3 border border-black font-pixel text-[10px]">x${c.weight}</td>
+            <td class="p-3 border border-black">${a.scoresA[c.id]}/10 <span class="text-[#4c1d95]">(${wA})</span></td>
+            <td class="p-3 border border-black">${a.scoresB[c.id]}/10 <span class="text-[#4c1d95]">(${wB})</span></td>
+            <td class="p-3 border border-black bg-[#4c1d95] text-white font-pixel text-[10px]">${edge}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function setSwotOption(opt) {
+      activeSwotOpt = opt;
+      document.getElementById("swot-btn-a").className = `brutal-btn px-3 py-1 font-pixel text-[10px] ${opt === 'A' ? 'bg-[#4c1d95] text-white' : 'bg-white text-black'}`;
+      document.getElementById("swot-btn-b").className = `brutal-btn px-3 py-1 font-pixel text-[10px] ${opt === 'B' ? 'bg-[#4c1d95] text-white' : 'bg-white text-black'}`;
+      renderSwot();
+    }
+
+    function renderSwot() {
+      const data = activeSwotOpt === "A" ? currentAnalysis.swotA : currentAnalysis.swotB;
+      const boxes = [
+        { k: "S", title: "STRENGTHS", bg: "bg-white text-black" },
+        { k: "W", title: "WEAKNESSES", bg: "bg-[#4c1d95] text-white" },
+        { k: "O", title: "OPPORTUNITIES", bg: "bg-[#4c1d95] text-white" },
+        { k: "T", title: "THREATS", bg: "bg-black text-white" }
+      ];
+      document.getElementById("swot-grid").innerHTML = boxes.map(b => `
+        <div class="border-2 border-black p-4 ${b.bg}">
+          <div class="font-pixel text-[11px] mb-2.5 underline">${b.title}</div>
+          <ul class="space-y-1.5 text-xs font-bold">
+            ${data[b.k].map(item => `<li>&bull; ${item}</li>`).join("")}
+          </ul>
+        </div>
+      `).join("");
+    }
+
+    function renderTimeMachine() {
+      const a = currentAnalysis;
+      document.getElementById("timemachine-grid").innerHTML = a.timeMachine.map(tm => `
+        <div class="border-2 border-black p-4 bg-white space-y-3">
+          <div class="font-pixel text-[10px] bg-black text-white inline-block px-2 py-1">${tm.horizon}</div>
+          <div>
+            <div class="flex justify-between text-xs font-bold mb-1">
+              <span>${a.optA}</span>
+              <span class="font-pixel text-[10px]">${tm.aScore}%</span>
+            </div>
+            <div class="pixel-bar-bg mb-1"><div class="pixel-bar-fill" style="width:${tm.aScore}%"></div></div>
+            <p class="text-[11px] text-black/80 font-bold">${tm.aNote}</p>
+          </div>
+          <div class="pt-2 border-t border-black/15">
+            <div class="flex justify-between text-xs font-bold mb-1">
+              <span>${a.optB}</span>
+              <span class="font-pixel text-[10px]">${tm.bScore}%</span>
+            </div>
+            <div class="pixel-bar-bg mb-1"><div class="pixel-bar-fill" style="width:${tm.bScore}%"></div></div>
+            <p class="text-[11px] text-black/80 font-bold">${tm.bNote}</p>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function setBlindspotView(view) {
+      activeBlindspotView = view;
+      ["biases", "lenses", "devil", "premortem"].forEach(v => {
+        document.getElementById(`bs-view-${v}`).classList.toggle("hidden", v !== view);
+        document.getElementById(`bs-btn-${v}`).className = `brutal-btn px-3 py-1.5 font-pixel text-[10px] ${v === view ? 'bg-black text-white' : 'bg-white text-black'}`;
+      });
+    }
+
+    function renderBlindSpots() {
+      const a = currentAnalysis;
+      document.getElementById("bias-list").innerHTML = a.biases.map(b => `
+        <div class="border-2 border-black p-4 bg-white">
+          <div class="font-pixel text-[10px] text-[#4c1d95] mb-1.5">! ${b.name}</div>
+          <p class="text-xs font-bold leading-relaxed">${b.tip}</p>
+        </div>
+      `).join("");
+
+      setLens(activeLens);
+      setDevilTarget(devilTarget);
+
+      document.getElementById("premortem-intro").textContent = `Assume 1 year from now, your choice failed. Top likely causes:`;
+      document.getElementById("premortem-list").innerHTML = a.premortem.map((p, i) => `
+        <li class="border border-white/40 p-2.5 font-bold">0${i + 1}. ${p}</li>
+      `).join("");
+    }
+
+    function setLens(lens) {
+      activeLens = lens;
+      ["pragmatist", "risktaker", "minimalist"].forEach(l => {
+        document.getElementById(`lens-${l}`).className = `brutal-btn px-3 py-1.5 font-pixel text-[10px] ${l === lens ? 'bg-[#4c1d95] text-white' : 'bg-white text-black'}`;
+      });
+      if (currentAnalysis) {
+        document.getElementById("lens-output").textContent = currentAnalysis.lenses[lens];
+      }
+    }
+
+    function setDevilTarget(t) {
+      devilTarget = t;
+      document.getElementById("devil-btn-a").className = `brutal-btn px-3 py-1.5 text-[10px] font-pixel ${t === 'A' ? 'bg-[#4c1d95] text-white' : 'bg-white text-black'}`;
+      document.getElementById("devil-btn-b").className = `brutal-btn px-3 py-1.5 text-[10px] font-pixel ${t === 'B' ? 'bg-[#4c1d95] text-white' : 'bg-white text-black'}`;
+      if (currentAnalysis) {
+        document.getElementById("devil-output").textContent = currentAnalysis.devils[t];
+      }
+    }
+
+    function renderTiebreakerTab() {
+      document.getElementById("opt-c-title").textContent = currentAnalysis.optionC.title;
+      document.getElementById("opt-c-desc").textContent = currentAnalysis.optionC.desc;
+      document.getElementById("regret-prompt").classList.add("hidden");
+      document.getElementById("regret-verdict").classList.add("hidden");
+      document.getElementById("pixel-coin").textContent = "?";
+    }
+
+    // ==========================================
+    // COIN-FLIP REGRET TEST & OPTION C
+    // ==========================================
+    function flipCoin() {
+      const coin = document.getElementById("pixel-coin");
+      const btn = document.getElementById("flip-btn");
+      document.getElementById("regret-prompt").classList.add("hidden");
+      document.getElementById("regret-verdict").classList.add("hidden");
+
+      btn.disabled = true;
+      coin.classList.add("coin-flipping");
+      coin.textContent = "8B";
+
+      setTimeout(() => {
+        coin.classList.remove("coin-flipping");
+        btn.disabled = false;
+        lastCoinResult = Math.random() < 0.5 ? "A" : "B";
+        coin.textContent = lastCoinResult;
+
+        const chosenName = lastCoinResult === "A" ? currentAnalysis.optA : currentAnalysis.optB;
+        document.getElementById("coin-result-text").textContent = `LANDED ON: ${chosenName.toUpperCase()}`;
+        document.getElementById("regret-prompt").classList.remove("hidden");
+      }, 1100);
+    }
+
+    function resolveRegret(feeling) {
+      const chosen = lastCoinResult === "A" ? currentAnalysis.optA : currentAnalysis.optB;
+      const other = lastCoinResult === "A" ? currentAnalysis.optB : currentAnalysis.optA;
+      const verdict = document.getElementById("regret-verdict");
+      verdict.classList.remove("hidden");
+
+      if (feeling === "relieved") {
+        verdict.textContent = `GUT VERDICT: Relief confirms "${chosen}" is what you truly want.`;
+      } else {
+        verdict.textContent = `GUT VERDICT: Disappointment reveals you actually prefer "${other}"!`;
+      }
+
+      awardXP(15, null);
+      unlockBadge("gut_truster");
+    }
+
+    function adoptOptionC() {
+      if (!currentAnalysis) return;
+      document.getElementById("input-opt-b").value = currentAnalysis.optionC.title;
+      currentAnalysis.optB = currentAnalysis.optionC.title;
+      currentAnalysis.prosB = ["Combines upside with downside protection", "Preserves reversibility & optionality", "Breaks the false binary"];
+      currentAnalysis.consB = ["Requires negotiation or extra coordination", "Slightly less clean-cut than all-in"];
+      currentAnalysis.scoresB = { money: 8, time: 7, growth: 8, peace: 9, impact: 7 };
+
+      renderAll();
+      awardXP(20, "Option C is now Option B");
+      unlockBadge("option_c");
+    }
+
+    // ==========================================
+    // TABS & MODALS
+    // ==========================================
+    function switchTab(tabId) {
+      document.querySelectorAll(".tab-panel").forEach(p => p.classList.add("hidden"));
+      document.getElementById(`tab-${tabId}`).classList.remove("hidden");
+
+      document.querySelectorAll(".tab-btn").forEach(b => {
+        const active = b.dataset.tab === tabId;
+        b.className = `tab-btn brutal-btn px-4 py-2.5 font-pixel text-[10px] ${active ? 'bg-[#4c1d95] text-white' : 'bg-white text-black'}`;
+      });
+
+      if (tabId === "blindspots") {
+        unlockBadge("devil_challenger");
+      }
+    }
+
+    function openModal(id) {
+      if (id === "badges-modal") renderBadgesModal();
+      if (id === "log-modal") renderLogModal();
+      document.getElementById(id).classList.remove("hidden");
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add("hidden");
+    }
+
+    // ==========================================
+    // DECISION LOG & HINDSIGHT CHECK
+    // ==========================================
+    function lockInDecision(opt) {
+      if (!currentAnalysis) return;
+      const chosenName = opt === "A" ? currentAnalysis.optA : currentAnalysis.optB;
+      const entry = {
+        id: Date.now(),
+        date: new Date().toLocaleDateString(),
+        dilemma: currentAnalysis.dilemma,
+        chosen: chosenName,
+        hindsight: null
+      };
+      player.logs.unshift(entry);
+      savePlayer();
+      updateHUD();
+      awardXP(50, `Saved: ${chosenName}`);
+      unlockBadge("decider");
+    }
+
+    function setHindsight(id, status) {
+      const log = player.logs.find(l => l.id === id);
+      if (!log || log.hindsight) return;
+      log.hindsight = status;
+      savePlayer();
+      renderLogModal();
+      awardXP(30, null);
+      unlockBadge("hindsight");
+    }
+
+    function renderLogModal() {
+      const list = document.getElementById("log-list");
+      if (player.logs.length === 0) {
+        list.innerHTML = `<p class="text-xs font-bold p-4 border-2 border-black">No decisions locked in yet. Analyze a dilemma and click CHOOSE A or B to build your track record.</p>`;
+        return;
+      }
+      list.innerHTML = player.logs.map(l => `
+        <div class="border-2 border-black p-4 bg-white space-y-2">
+          <div class="flex flex-wrap justify-between gap-2">
+            <span class="bg-black text-white font-pixel text-[10px] px-2 py-0.5">${l.date}</span>
+            <span class="bg-[#4c1d95] text-white font-pixel text-[10px] px-2 py-0.5">CHOSE: ${l.chosen.toUpperCase()}</span>
+          </div>
+          <p class="text-xs font-bold">${l.dilemma}</p>
+          <div class="pt-2 border-t border-black/20 flex flex-wrap items-center justify-between gap-2">
+            ${l.hindsight
+              ? `<span class="font-pixel text-[10px] text-[#4c1d95]">HINDSIGHT: ${l.hindsight.toUpperCase()}</span>`
+              : `<div class="flex flex-wrap gap-2 items-center">
+                   <span class="text-[11px] font-bold">HINDSIGHT CHECK:</span>
+                   <button onclick="setHindsight(${l.id}, 'Good Call')" class="brutal-btn bg-[#4c1d95] text-white px-2 py-1 font-pixel text-[9px]">GOOD CALL</button>
+                   <button onclick="setHindsight(${l.id}, 'Lesson Learned')" class="brutal-btn bg-black text-white px-2 py-1 font-pixel text-[9px]">LESSON LEARNED</button>
+                 </div>`
+            }
+          </div>
+        </div>
+      `).join("");
+    }
+
+    // ==========================================
+    // XP, LEVELS, BADGES & TOASTS
+    // ==========================================
+    function awardXP(amount, toastMessage) {
+      const oldLevel = getLevelInfo(player.xp).level;
+      player.xp += amount;
+      const newLevel = getLevelInfo(player.xp);
+      savePlayer();
+      updateHUD();
+
+      if (newLevel.level > oldLevel) {
+        showToast(`LEVEL UP! LV.${newLevel.level}`, `You are now ${newLevel.title}!`);
+      } else if (toastMessage) {
+        showToast("UPDATED", toastMessage);
+      }
+    }
+
+    function unlockBadge(id) {
+      if (!player.badges.includes(id)) {
+        player.badges.push(id);
+        savePlayer();
+        updateHUD();
+        const b = BADGE_DEFS.find(x => x.id === id);
+        if (b) showToast("BADGE UNLOCKED!", b.name);
+      }
+    }
+
+    function getLevelInfo(xp) {
+      let current = LEVELS[0];
+      for (const lvl of LEVELS) {
+        if (xp >= lvl.minXp) current = lvl;
+      }
+      return current;
+    }
+
+    function updateHUD() {
+      const info = getLevelInfo(player.xp);
+      document.getElementById("hud-level").textContent = `LV.${info.level} ${info.title}`;
+      document.getElementById("hud-xp-text").textContent = `${player.xp} XP`;
+      document.getElementById("hud-badge-count").textContent = player.badges.length;
+      document.getElementById("hud-log-count").textContent = player.logs.length;
+    }
+
+    function renderBadgesModal() {
+      document.getElementById("badges-grid").innerHTML = BADGE_DEFS.map(b => {
+        const unlocked = player.badges.includes(b.id);
+        return `
+          <div class="border-2 border-black p-4 ${unlocked ? 'bg-[#4c1d95] text-white' : 'bg-white text-black opacity-60'}">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="font-pixel text-[11px]">${b.name}</span>
+              <span class="font-pixel text-[9px] px-1.5 py-0.5 border ${unlocked ? 'border-white bg-black text-white' : 'border-black'}">
+                ${unlocked ? 'UNLOCKED' : 'LOCKED'}
+              </span>
+            </div>
+            <p class="text-xs font-bold">${b.desc}</p>
+          </div>
+        `;
+      }).join("");
+    }
+
+    let toastTimer = null;
+    function showToast(title, msg) {
+      const t = document.getElementById("toast");
+      document.getElementById("toast-title").textContent = title;
+      document.getElementById("toast-msg").textContent = msg;
+      t.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.add("hidden"), 2500);
+    }
+
+    function savePlayer() {
+      localStorage.setItem("tiebreaker_player", JSON.stringify(player));
+    }
+
+    // Init
+    updateHUD();
+  </script>
+</body>
+</html>
